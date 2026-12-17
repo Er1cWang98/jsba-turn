@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSBA 单板滑雪教程 · 技术滑行</title>
+<meta name="description" content="把《JSBA 单板教程 25 版（技术滑行部分）》做成带配音的动画课：立刃、施压、旋转，三个动作决定雪板往哪里走。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d2b27'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-size='48' fill='%23f0b45a'%3E∞%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lib/units.css">
+<link rel="stylesheet" href="lib/contents.css">
+<script src="lib/units.js"></script>
+<script src="lib/contents.js"></script>
+<script src="unit-art.js"></script>
+<link rel="expect" href="#ch01" blocking="render">
+<style>
+/* this book's own notes on the cover: the rights line, and the three actions in their colours */
+.rights { margin: 14px 0 0; padding: 6px 16px; border: 1.5px solid var(--edge); border-radius: 999px; color: var(--dim); font-size: 15px; }
+#cover .rights { animation-delay: 1.42s; }
+.chalk .c-edge { color: #f0b45a; } .chalk .c-press { color: #e86a5c; } .chalk .c-twist { color: #7fb8e8; }
+@media (max-width: 560px) {
+  /* the title fits on one line, and the long chalk phrase no longer runs under the rights line */
+  #cover h1 { font-size: 36px; }
+  .chalk span:nth-child(4) { display: none; }
+}
+</style>
+</head>
+<body>
+<section id="cover">
+  <div class="chalk" aria-hidden="true"><!-- the chapter's three actions, faint, in the colours they keep all through the book -->
+    <span class="c-edge" style="left:7%;top:13%;--d:1.6">立刃</span>
+    <span class="c-press" style="right:8%;top:17%;--d:1.9">施压</span>
+    <span class="c-twist" style="left:5%;bottom:20%;--d:2.2">旋转</span>
+    <span style="right:6%;bottom:15%;--d:2.5">侧弧 · 弹性 · 扭曲性</span>
+  </div>
+  <svg class="mascot draw" id="guide" width="210" height="147" aria-hidden="true"></svg>
+  <h1>JSBA 单板滑雪教程</h1>
+  <p class="kicker">技术滑行 · 动画课</p>
+  <p class="lede">每一章是一段带配音的短片：画面把道理演出来，旁白讲出来，中间穿插快速检查，章末还有一组练习。</p>
+  <div class="acts">
+    <a class="btn go" href="#contents" data-t="open">打开这本书<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5 11.5 8 6 13.5 4.6 12.1 8.7 8 4.6 3.9z"/></svg></a>
+    <a class="btn quiet" id="resume" hidden></a>
+  </div>
+  <p class="meta" id="meta"></p>
+  <p class="rights">仅供交流学习 · 严禁付费使用</p>
+</section>
+
+<main id="contents">
+  <header class="top">
+    <a class="home" href="#book" aria-label="Back to the cover" data-t-label="toCover"><svg class="mascot" id="guideSmall" width="52" height="36" aria-hidden="true"></svg><strong>JSBA 单板滑雪教程</strong></a>
+    <span class="prog" id="prog"></span>
+  </header>
+  <div id="units"></div>
+  <p class="refs-more" id="refsMore" hidden><a href="#references"><b data-t="references">References</b><span id="refsCount"></span><i data-t="viewAll">View all →</i></a></p>
+</main>
+
+<main id="refpage" aria-labelledby="refsTitle">
+  <header class="top">
+    <a class="back" href="#contents" data-t="backToContents">← Contents</a>
+    <span class="rp-book" id="rpBook"></span>
+  </header>
+  <section class="refs" id="references">
+    <h1 id="refsTitle" tabindex="-1" data-t="references">References</h1>
+    <p class="lead" data-t="refsLead">Every work cited in the lessons.</p>
+    <ol id="refList"></ol>
+  </section>
+</main>
+
+<script>
+// Units and chapters are numbered in order from start. Add a chapter here when its lesson is ready.
+Contents.book({
+  start: { unit: 1, chapter: 1 },
+  units: [   // [unit title, [[chapter title, minutes], ...]]
+    ['技术滑行', [['转弯的机制：立刃、施压、旋转', 5]]],
+  ],
+  hues: ['#f0b45a', '#e86a5c', '#7fb8e8'],   // one colour per unit, cycling: the three actions
+});
+</script>
+</body>
+</html>

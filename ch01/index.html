@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>转弯的机制</title>
+<link rel="stylesheet" href="../lib/engine.css">
+<link rel="expect" href="#bar" blocking="render"><!-- hold the first frame until the player exists, so the page transition can run -->
+</head>
+<body>
+<script src="../lib/engine.js"></script>
+<script src="../lib/turn.js"></script>
+<script src="audio/zh/timings.js"></script>
+<script>
+'use strict';
+const CHAPTER = { number: 1, title: '转弯的机制', minutes: 5, language: 'zh' };
+
+/* ---------- a stage for one rider on a slope, rebuilt by each beat that needs it ---------- */
+// The slope's surface runs through (800, 640) at 18 degrees; a point d px along it and h px above it
+// is placed with sl.screen(d, h). The rider stands on the board, both rotated with the slope.
+// The board and rider live in their own small rotated group (`rig`), not inside the slope's big rotated one: Firefox
+// redraws a whole rotated group whenever anything in it changes, and the slope is the largest shape on the stage.
+function stage(p, { d = 0, h = 0, s = 1, crouch = 0, lean = 0, turn = 0, arm = 0, bend = 0, o = 1, deg = 18 } = {}) {
+  const sl = slope(p, { x: 800, y: 640, deg, o });
+  const q = sl.screen(d, h);
+  const at = G(p, { x: q.x, y: q.y, o });          // where the rider stands, in stage coordinates; tween x and y to move along the slope
+  const rig = G(at, { r: deg, s });
+  const bd = board(rig, { bend });
+  const rd = rider(rig, { y: -6, crouch, lean, turn, arm });
+  return { sl, at, rig, bd, rd, deg };
+}
+
+/* ---------- beats ---------- */
+const BEATS = [
+  ['intro', '转弯的机制', (m, D) => {
+    const g = G(scene, { o: 0, y: 24 });
+    T(g, '第一章', { x: 800, y: 330, size: 30, fill: COL.dim, anchor: 'middle' });
+    T(g, '转弯的机制', { x: 800, y: 440, size: 92, weight: 600, anchor: 'middle' });
+    tw(g, { o: 1, y: 0 }, .2, 1.1, out);
+    const r = T(scene, '三个动作，决定雪板往哪里走', { x: 800, y: 560, size: 34, fill: COL.dim, anchor: 'middle', o: 0 });
+    show(r, m('sub'));
+    tw(g, { o: 0, y: -24 }, D - .9, .8); hide(r, D - .9, .8);
+  }],
+
+  ['three', '三个动作', (m, D) => {
+    const p = panel(0);
+    const st = stage(p, { d: -200, crouch: .3 });
+    sway(st.rd, D);
+    // the three actions, each named beside the part of the body that does it
+    const at = (d, h) => st.sl.screen(d, h);
+    const names = [['立刃', 'edge', SNOW.edge, -330, 60], ['施压', 'press', SNOW.press, -330, 250], ['旋转', 'twist', SNOW.twist, 250, 150]];
+    names.forEach(([str, mark, col, d, h]) => {
+      const q = at(d, h);
+      const e = tag(p, str, { x: q.x, y: q.y, size: 42, color: col, anchor: 'middle', o: 0 });
+      show(e, m(mark), .4);
+    });
+    // the board's three properties, on the right
+    const g = G(p, { x: 1150, y: 230, o: 0 });
+    T(g, '雪板的三个特性', { x: 0, y: 0, size: 30, fill: COL.dim, weight: 600 });
+    ['侧弧', '弹性', '扭曲性'].forEach((str, i) => {
+      mk('circle', { cx: 14, cy: 54 + i * 62, r: 7, fill: SNOW.board }, g);
+      T(g, str, { x: 40, y: 65 + i * 62, size: 34, weight: 600 });
+    });
+    show(g, m('board'), .5);
+  }],
+
+  ['edge', '立刃：保持平衡', (m, D) => {
+    const p = panel(0);
+    const st = stage(p, { d: -160, crouch: .2 });
+    sway(st.rd, D);
+    header(p, '立刃 · 在斜坡上保持平衡', .2, 100, 130);
+    // end on, the board stands at an angle to the snow: that angle is what "立刃" names
+    const gauge = edgeGauge(p, { x: 1200, y: 330, angle: 0, size: 130, o: 0 });
+    show(gauge.g, .3, .5);
+    prog(q => gauge.set(q * 34), .5, 1.2, io);
+    // the edge bites into the snow: name it where it bites
+    const stand = m('stand');
+    const q = st.sl.screen(-160, -70);
+    const bite = tag(p, '刃切进雪面', { x: q.x, y: q.y, size: 32, color: SNOW.edge, anchor: 'middle', o: 0 });
+    show(bite, stand, .4);
+    // the board goes flat and the rider slides: the label travels with the rider
+    const flat = m('flat');
+    tw(st.bd.edgeLine, { c_stroke: SNOW.slope }, flat, 1.1, io);   // flat: no edge is biting
+    prog(q => gauge.set(34 * (1 - q)), flat, 1.1, io);
+    hide(bite, flat + .3, .4);
+    const down = st.sl.screen(220, 0);                 // the rider slides down the fall line
+    tw(st.at, { x: down.x, y: down.y }, flat + .5, D - flat - .5, io);
+    tw(st.rd.body, { r: -8 }, flat + .5, 1.2, io);
+    const slip = G(p, { x: st.sl.screen(0, 330).x, y: st.sl.screen(0, 330).y, o: 0 });
+    T(slip, '板一放平，人就站不住', { x: 0, y: 0, size: 34, fill: COL.bad, anchor: 'middle', weight: 600 });
+    show(slip, flat + .8, .4);
+  }],
+
+  ['edge2', '立刃：引导转弯', (m, D) => {
+    const p = panel(0);
+    snowTop(p, { fall: { x: 1340, y: 540 } });
+    header(p, '立刃 · 引导雪板转弯', .2, 100, 130);
+    // Seen from above. The board is flat: it runs straight on. The edge comes up: it turns by itself.
+    const flat = m('flat'), up = m('up'), high = m('high'), low = m('low');
+    const straight = rideStraight(170, 690, 0, 300);
+    const carved = rideArc(straight.end.x, straight.end.y, 0, 300, -42);
+    const highLine = rideArc(carved.end.x, carved.end.y, -42, 150, -150);     // a high edge: the turn hooks back
+    const lowLine = rideArc(carved.end.x, carved.end.y, -42, 560, -30);       // a low edge: the turn opens
+    const flatTrack = track(p, straight.d, { width: 6, color: SNOW.riderDark });
+    const turnTrack = track(p, carved.d, { width: 8, color: SNOW.edge });
+    const hiTrack = track(p, highLine.d, { width: 7, color: SNOW.edge });
+    const loTrack = track(p, lowLine.d, { width: 7, color: SNOW.riderDark });
+    const top = topRig(p, { x: 170, y: 690, len: 260, s: .72 });
+    sway(top.rd, D, { top: true });
+    // flat: the board glides straight across the slope, slowly gathering speed, the track laying down behind it
+    const ease = q => q ** 2.2;
+    prog(q => { put(flatTrack, { d: ease(q) }); put(top.rig, straight.at(ease(q))); }, .3, up - .3, lin);
+    const noTurn = tag(p, '板放平：直线滑走，转不出弯', { x: 250, y: 735, size: 30, color: COL.bad, o: 0 });
+    show(noTurn, flat + .3, .4); hide(noTurn, up - .3, .4);
+    // the edge comes up: the small end-on gauge shows the angle, the uphill edge lights, the board turns
+    const gauge = edgeGauge(p, { x: 1040, y: 610, angle: 0, size: 130, o: 0 });
+    show(gauge.g, up - .6, .4);
+    prog(q => gauge.set(q * 48), up - .2, 1, io);
+    tw(top.bd.top, { c_stroke: SNOW.edge, 'a_stroke-width': 8 }, up - .2, 1, io);
+    prog(q => { put(turnTrack, { d: q }); put(top.rig, carved.at(q)); }, up + .4, 2.2, io);
+    const turns = tag(p, '立起刃：雪板自己转向', { x: 180, y: 600, size: 32, color: SNOW.edge, o: 0 });
+    show(turns, up + .8, .4);
+    hide(turns, high - .5, .4);
+    // a high edge: the turn closes, and the rider ends up pointing back where they came from
+    prog(q => gauge.set(48 + q * 18), high - .4, .8, io);
+    prog(q => { put(hiTrack, { d: q }); put(top.rig, highLine.at(q)); }, high - .3, 2.4, io);
+    const hiTag = tag(p, '高立刃 · 刻滑 · 闭合弯', { x: 390, y: 250, size: 30, color: SNOW.edge, o: 0 });
+    show(hiTag, high, .4);
+    // a low edge from the same spot: the turn opens, and the rider goes on up the slope
+    const top2 = topRig(p, { x: carved.end.x, y: carved.end.y, len: 260, s: .72, heading: carved.end.r, press: 1, o: 0 });
+    show(top2.rig, low - .6, .4);
+    sway(top2.rd, D, { top: true, period: 3.1 });
+    prog(q => gauge.set(66 - q * 44), low - .5, .9, io);
+    prog(q => { put(loTrack, { d: q }); put(top2.rig, lowLine.at(q)); }, low, 2, io);
+    const loTag = tag(p, '低立刃 · 搓雪 · 开放弯', { x: 900, y: 390, size: 30, color: SNOW.riderDark, o: 0 });
+    show(loTag, low, .4);
+  }],
+
+  ['q1', '快速检查', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-edge', prompt: ['想滑出闭合的弯，立刃应该更高，还是更低？'],
+    build: choice([['更高'], ['更低']], 0,
+      '立刃越高，刃越咬住雪面，越接近刻滑转弯，弯也越闭合。',
+      [null, '低立刃容易搓雪，滑出的是开放的弯。']),
+  }], done) }],
+
+  ['press', '施压：让雪板弯曲', (m, D) => {
+    const p = panel(0);
+    const st = stage(p, { d: -120, crouch: .2, bend: 0 });
+    sway(st.rd, D);
+    header(p, '施压 · 施加在雪板上的力', .2, 100, 130);
+    // the weight comes down onto the board and it bends
+    const w = m('weight');
+    const ar = forceArrow(p, { x: 660, y: 250, angle: 90, len: 150, label: '压力', color: SNOW.press, o: 0 });
+    show(ar.g, w, .5); show(ar.label, w, .5);
+    // the deck bends under the weight: its curve is redrawn as the pressure comes on
+    prog(q => st.bd.shape(q * 9), w + .3, 1.2, io);
+    const stand = m('stand');
+    const own = tag(p, '一站上板，体重就已经压上去了', { x: 800, y: 760, size: 30, color: COL.dim, o: 0 });
+    show(own, stand, .4);
+    // the pressure changes with the slope
+    const change = m('change');
+    tw(ar.g, { s: 1.25 }, change, .8, io); tw(ar.g, { s: .8 }, change + .9, .8, io);
+    const vary = tag(p, '坡度、速度、弯型在变，压力也要跟着变', { x: 800, y: 810, size: 30, color: SNOW.press, o: 0 });
+    show(vary, change + .2, .4);
+  }],
+
+  ['press2', '施压：两个来源', (m, D) => {
+    const p = panel(0);
+    const inner = m('inner'), outer = m('outer'), more = m('more'), less = m('less'), bend = m('bend');
+    // left: where the pressure comes from, seen from the side
+    const st = stage(p, { d: -400, s: 1.15, crouch: .3 });
+    sway(st.rd, D);
+    header(p, '施压 · 两个来源', .2, 100, 130);
+    // the rider's own push: from the hips down into the board, drawn over the legs
+    const push = G(st.rig, { o: 0 });
+    const shaft = path(push, '', { stroke: SNOW.press, 'stroke-width': 7 });
+    const tip = path(push, '', { stroke: SNOW.press, 'stroke-width': 7 });
+    const setPush = c => {
+      const y0 = -(150 - c * 62) - 4, y1 = -10;
+      shaft.setAttribute('d', `M38 ${y0}V${y1 + 14}`);
+      tip.setAttribute('d', `M27 ${y1 + 18}L38 ${y1}L49 ${y1 + 18}`);
+    };
+    setPush(.3);
+    show(push, inner, .5);
+    const ownTag = tag(p, '自身发力（加压）', { x: 548, y: 452, size: 30, color: SNOW.press, o: 0 });
+    show(ownTag, inner, .5);
+    // the outer forces: gravity on the body, the snow pushing back on the board
+    const a1 = forceArrow(p, { x: 528, y: 56, angle: 90, len: 92, label: '外力 · 重力', color: SNOW.press, o: 0 });
+    show(a1.g, outer, .5); show(a1.label, outer, .5);
+    const a2 = forceArrow(st.rig, { x: 330, y: -14, angle: 180, len: 140, color: SNOW.press, o: 0 });
+    show(a2.g, outer + .5, .5);
+    const resTag = tag(p, '外力 · 雪面阻力', { x: 660, y: 690, size: 30, color: SNOW.press, o: 0 });
+    show(resTag, outer + .5, .5);
+    // right: what the pressure does to the turn, seen from above
+    const card = G(p, { x: 820, y: 180, o: 0 });
+    mk('rect', { width: 680, height: 420, rx: 22, fill: SNOW.slope, stroke: SNOW.slopeTop, 'stroke-width': 3 }, card);
+    for (let y = 76; y < 420; y += 56) path(card, `M16 ${y}H664`, { stroke: SNOW.slopeTop, 'stroke-width': 2 }, { o: .3 });
+    T(card, '俯视 · 两种压力滑出的弯', { x: 30, y: 50, size: 26, fill: COL.dim, weight: 600 });
+    mk('circle', { cx: 70, cy: 340, r: 8, fill: COL.chalk }, card);
+    show(card, more - .7, .5);
+    const tight = rideArc(70, 340, 0, 110, -85), wide = rideArc(70, 340, 0, 330, -38);
+    const hi = track(card, tight.d, { width: 8, color: SNOW.press });
+    draw(hi, more, 1.2, io);
+    const hiTag = tag(card, '压力大 · 闭合小弯', { x: 300, y: 200, size: 30, color: SNOW.press, o: 0 });
+    show(hiTag, more, .4);
+    const lo = track(card, wide.d, { width: 8, color: SNOW.riderDark });
+    draw(lo, less, 1.2, io);
+    const loTag = tag(card, '压力小 · 开放大弯', { x: 330, y: 300, size: 30, color: SNOW.riderDark, o: 0 });
+    show(loTag, less, .4);
+    // the legs: extend to press, bend to release; the push arrow grows and shrinks with them
+    const leg = (from, to, t0, dur) => prog(q => { const c = from + (to - from) * q; st.rd.pose({ crouch: c }); setPush(c); }, t0, dur, io);
+    leg(.3, 0, bend + .2, 1);
+    leg(0, .85, bend + 1.6, 1.2);
+    leg(.85, .3, bend + 3.4, 1);
+    const ext = tag(p, '伸腿加压', { x: 120, y: 330, size: 32, color: SNOW.press, o: 0 });
+    show(ext, bend + .2, .4); hide(ext, bend + 1.6, .3);
+    const flex = tag(p, '屈腿减压', { x: 120, y: 330, size: 32, color: SNOW.press, o: 0 });
+    show(flex, bend + 1.7, .4); hide(flex, bend + 3.4, .3);
+  }],
+
+  ['q2', '快速检查', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-press', prompt: ['想让雪板弯得更多，腿应该伸，还是屈？'],
+    build: choice([['伸腿'], ['屈腿']], 0,
+      '伸腿把重心往下压，压力变大，雪板弯得更多，弯更小更闭合。',
+      [null, '屈腿是减压：雪板形变少，弯更大更开放。']),
+  }], done) }],
+
+  ['twist', '旋转：两个效果', (m, D) => {
+    const p = panel(0);
+    snowTop(p);
+    header(p, '旋转 · 两个效果', .2, 100, 130);
+    const t1 = m('twist1'), t2 = m('twist2');
+    // one: the feet turn by different amounts, the board twists
+    const top = topRig(p, { x: 430, y: 400, len: 420, s: .9, o: 0 });
+    show(top.rig, t1 - .3, .4);
+    sway(top.rd, D, { top: true });
+    prog(q => { top.bd.shape(-26 * q, 8 * q); top.rd.pose({ shoulders: -18 * q, hips: -8 * q }); }, t1 + .2, 1.2, io);
+    const tw1 = tag(p, '前后脚转得不一样多 → 板被拧起来', { x: 430, y: 620, size: 30, color: SNOW.twist, anchor: 'middle', o: 0 });
+    show(tw1, t1 + .6, .4);
+    // two: the upper body leads, the legs and the board follow
+    const top2 = topRig(p, { x: 1150, y: 400, len: 420, s: .9, o: 0 });
+    show(top2.rig, t2 - .3, .4);
+    sway(top2.rd, D, { top: true, period: 3.1 });
+    prog(q => top2.rd.pose({ shoulders: -30 * q }), t2, 1.1, io);
+    prog(q => { top2.bd.shape(-14 * q, -14 * q); top2.rd.pose({ shoulders: -30, hips: -14 * q }); }, t2 + .9, 1.1, io);
+    tw(top2.rig, { r: -10 }, t2 + .9, 1.1, io);
+    const lead = tag(p, '上半身先转，腿随后跟上', { x: 1150, y: 620, size: 30, color: SNOW.twist, anchor: 'middle', o: 0 });
+    show(lead, t2 + .4, .4);
+  }],
+
+  ['axis', '旋转：旋转轴', (m, D) => {
+    const p = panel(0);
+    snowTop(p);
+    header(p, '旋转 · 绕着哪根轴', .2, 100, 130);
+    const front = m('front'), mid = m('mid'), big = m('big'), small = m('small');
+    // a board and its axis: the axis moves from the front foot to between the feet, and the board turns about it
+    const pivot = G(p, { x: 540, y: 420, o: 0 });
+    const top = topRig(pivot, { x: -110, y: 0, len: 440, s: .9 });
+    show(pivot, .2, .5);
+    sway(top.rd, D, { top: true });
+    const axis = G(p, { x: 540, y: 420, o: 0 });
+    path(axis, 'M0 -180V180', { stroke: SNOW.twist, 'stroke-width': 6, 'stroke-dasharray': '14 10' });
+    mk('circle', { cx: 0, cy: 0, r: 13, fill: SNOW.twist, stroke: SNOW.slope, 'stroke-width': 4 }, axis);
+    show(axis, front, .4);
+    const fTag = tag(p, '初学：轴靠近前脚，整块板转', { x: 430, y: 190, size: 30, color: SNOW.twist, anchor: 'middle', o: 0 });
+    show(fTag, front, .4);
+    tw(pivot, { r: -18 }, front + .6, 1.4, io);
+    tw(pivot, { r: 0 }, front + 2.6, 1.2, io);
+    // the axis moves to the middle: now the board can twist as it turns
+    hide(fTag, mid, .4);
+    tw(pivot, { x: 430 }, mid, 1.2, io); tw(top.rig, { x: 0 }, mid, 1.2, io); tw(axis, { x: 430 }, mid, 1.2, io);
+    tw(pivot, { r: -16 }, mid + 1.2, 1.2, io);
+    prog(q => { top.bd.shape(-12 * q, 12 * q); top.rd.pose({ shoulders: -14 * q, hips: -6 * q }); }, mid + 1.2, 1.2, io);
+    tw(pivot, { r: 0 }, mid + 2.8, 1, io);
+    prog(q => { top.bd.shape(-12 * (1 - q), 12 * (1 - q)); top.rd.pose({ shoulders: -14 * (1 - q), hips: -6 * (1 - q) }); }, mid + 2.8, 1, io);
+    const mTag = tag(p, '提高后：轴移到两脚中间，板才能拧出形变', { x: 430, y: 670, size: 30, color: SNOW.twist, anchor: 'middle', o: 0 });
+    show(mTag, mid + .6, .4);
+    // big turns: the whole body turns with the board; small turns: the board and legs turn under a still upper body
+    const b1 = topRig(p, { x: 1150, y: 290, len: 300, s: .8, o: 0 });
+    const b2 = topRig(p, { x: 1150, y: 560, len: 300, s: .8, o: 0 });
+    show(b1.rig, big - .2, .4); show(b2.rig, small - .2, .4);
+    sway(b1.rd, D, { top: true, period: 4.1 }); sway(b2.rd, D, { top: true, period: 2.9 });
+    clockRun(t => put(b1.rig, { r: 16 * Math.sin(t * 1.5) }), D, { tail: true });
+    clockRun(t => { const a = 16 * Math.sin(t * 3.4); put(b2.rig, { r: a }); b2.rd.pose({ shoulders: -a }); }, D, { tail: true });
+    const bTag = tag(p, '大回转：全身一起转', { x: 1150, y: 385, size: 30, color: SNOW.twist, anchor: 'middle', o: 0 });
+    show(bTag, big, .4);
+    const sTag = tag(p, '小回转：上半身稳住，只转腿', { x: 1150, y: 660, size: 30, color: SNOW.twist, anchor: 'middle', o: 0 });
+    show(sTag, small, .4);
+  }],
+
+  ['q3', '快速检查', () => { panel(0); }, { ask: done => quiz(BAND, [{
+    id: 'c-axis', prompt: ['小回转时，上半身应该怎么做？'],
+    build: choice([['稳住不动，只转腿'], ['和腿一起转']], 0,
+      '小回转节奏快，稳住上半身、只转腿，回转才跟得上。',
+      [null, '全身一起转是大回转的做法，小回转里会拖慢节奏。']),
+  }], done) }],
+
+  ['wrap', '小结', (m, D) => {
+    const p = panel(0);
+    header(p, '小结', .2, 100, 130);
+    const items = [
+      ['立刃让雪板咬住雪面，是转弯的基础', 'w1', SNOW.edge],
+      ['施压让雪板弯曲，决定弯的大小', 'w2', SNOW.press],
+      ['旋转引导方向，还能拧板做精细调整', 'w3', SNOW.twist],
+      ['三者都立在立刃之上', 'w4', COL.chalk],
+    ];
+    items.forEach(([str, mark, col], i) => {
+      const g = G(p, { x: -16, y: 240 + i * 120, o: 0 });
+      mk('circle', { cx: 250, cy: -12, r: 28, fill: col }, g);
+      T(g, String(i + 1), { x: 250, y: -1, size: 32, fill: COL.board, weight: 700, anchor: 'middle' });
+      T(g, str, { x: 310, size: 38, weight: 600 });
+      tw(g, { o: 1, x: 0 }, m(mark), .6);
+    });
+  }],
+
+  ['final1', '章节练习', () => { panel(0); }, { ask: done => quiz(SCREEN, [
+    { id: 'p-one', prompt: ['雪板放平的时候，只靠施压和旋转，能转出像样的弯吗？'],
+      build: choice([['不能，先立刃才转得出来'], ['能，只要多施压'], ['能，只要多旋转']], 0,
+        '立刃是转弯的基础。板放平时，施压和旋转都很难让雪板转向。',
+        [null, '板放平时施压只会让板弯，不会让它转向。', '板放平时旋转很难形成转弯，先要有立刃。']) },
+    { id: 'p-two', prompt: ['压力变大时，弯会怎么变？'],
+      build: choice([['变小、变闭合'], ['变大、变开放'], ['不变']], 0,
+        '压力大，雪板弯得多，形成闭合的小弯；压力小则形成开放的大弯。',
+        [null, '那是压力小的时候：板形变少，弯更大。', '压力直接决定雪板的形变，弯的大小会跟着变。']) },
+    { id: 'p-three', prompt: ['初学时旋转轴靠近前脚，技术提高后应该移到哪里？'],
+      build: choice([['两脚中间'], ['板尾'], ['更靠前脚']], 0,
+        '轴移到两脚中间，雪板才能被拧出形变，控板更精细。',
+        [null, '轴在板尾会让板头失去控制。', '轴一直靠前脚，雪板整块转，无法拧板。']) },
+  ], done, '章节练习') }],
+
+  ['finish', '完成', () => { panel(0); }, { ask: finishCard }],
+].map(([id, title, run, extra]) => ({ id, title, run, ...extra }));
+
+boot();
+</script>
+</body>
+</html>
